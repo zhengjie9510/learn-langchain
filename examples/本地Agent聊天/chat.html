@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>长谈 · 聊天</title>
+  <title>智能助手 · 聊天</title>
   <script type="importmap">
     {
       "imports": {
@@ -43,10 +43,19 @@
     .app { display: grid; grid-template-columns: 236px minmax(0, 1fr); height: 100vh; height: 100dvh; }
     .sidebar { display: flex; flex-direction: column; min-height: 0; padding: 26px 17px 17px; background: #eee9e5; border-right: 1px solid var(--line); }
     .brand { display: flex; align-items: center; gap: 10px; margin: 0 7px 28px; font: 600 23px/1.25 "Songti SC", SimSun, serif; letter-spacing: .11em; }
-    .chat-mark { position: relative; display: inline-block; flex: none; width: 30px; aspect-ratio: 1; border-radius: 35%; background: #edd9d1; color: var(--accent); }
-    .chat-mark::before, .chat-mark::after { content: ""; position: absolute; top: 27%; width: 16%; height: 44%; border-radius: 1px 1px 65% 65%; background: currentColor; transform: rotate(24deg); }
-    .chat-mark::before { left: 30%; }
-    .chat-mark::after { left: 54%; }
+    .robot-avatar { position: relative; display: inline-block; flex: none; width: 30px; aspect-ratio: 1; border-radius: 35%; background: #edd9d1; color: var(--accent); }
+    .robot-avatar::before {
+      content: "";
+      position: absolute;
+      inset: 35% 21% 20%;
+      border: 1px solid currentColor;
+      border-radius: 26%;
+      background:
+        radial-gradient(circle at 31% 44%, currentColor 0 9%, transparent 12%),
+        radial-gradient(circle at 69% 44%, currentColor 0 9%, transparent 12%),
+        linear-gradient(currentColor, currentColor) center 76% / 29% 1px no-repeat;
+    }
+    .robot-avatar::after { content: ""; position: absolute; top: 18%; left: 47%; width: 6%; height: 19%; border-radius: 2px; background: currentColor; }
     .new-chat { display: flex; align-items: center; gap: 9px; min-height: 41px; padding: 8px 11px; border: 1px solid #dcd0ca; border-radius: 8px; background: #fbf7f4; color: #493632; font-size: 14px; font-weight: 600; text-align: left; }
     .new-chat:hover { background: var(--surface); }
     .new-chat span { font-size: 19px; line-height: 1; font-weight: 400; }
@@ -268,7 +277,7 @@
       const status = useAuiState((state) => state.message.status);
       return h(MessagePrimitive.Root, { className: 'message assistant' },
         h('div', { className: 'message-label' },
-          h('span', { className: 'chat-mark reply-mark', 'aria-hidden': true }), '长谈'),
+          h('span', { className: 'robot-avatar reply-mark', 'aria-hidden': true }), '智能助手'),
         h(MessagePrimitive.Parts, { components: assistantParts }),
         status?.type === 'running' && h('p', { className: 'phase', role: 'status' }, '正在回复…'),
         status?.reason === 'error' && h('p', { className: 'reply-error', role: 'alert' }, String(status.error ?? '对话请求失败。')));
@@ -282,7 +291,7 @@
 
     function Conversations({ close, connection }) {
       return h('aside', { id: 'sidebar', className: 'sidebar', 'aria-label': '对话列表' },
-        h('div', { className: 'brand' }, h('span', { className: 'chat-mark', 'aria-hidden': true }), '长谈'),
+        h('div', { className: 'brand' }, h('span', { className: 'robot-avatar', 'aria-hidden': true }), '智能助手'),
         h(ThreadListPrimitive.Root, { className: 'thread-list' },
           h(ThreadListPrimitive.New, { className: 'new-chat', onClick: close }, h('span', { 'aria-hidden': true }, '+'), '新建对话'),
           h('h2', { id: 'threads-heading' }, '最近对话'),
@@ -324,7 +333,7 @@
             h('h1', null, title)),
           h(ThreadPrimitive.Root, { className: 'stage', 'data-empty': empty },
             empty && h('section', { className: 'welcome', 'aria-labelledby': 'welcome-title' },
-              h('span', { className: 'chat-mark hero-mark', 'aria-hidden': true }),
+              h('span', { className: 'robot-avatar hero-mark', 'aria-hidden': true }),
               h('h2', { id: 'welcome-title' }, '今天想聊点什么？')),
             !empty && h(ThreadPrimitive.Viewport, { className: 'messages', role: 'log', 'aria-label': '聊天消息' },
               h(ThreadPrimitive.Messages, null, ({ message }) => h(message.role === 'user' ? UserMessage : AssistantMessage))),
