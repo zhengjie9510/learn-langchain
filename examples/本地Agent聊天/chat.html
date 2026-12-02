@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>长谈 · 聊天</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@19.3.1",
+        "react/jsx-runtime": "https://esm.sh/react@19.3.1/jsx-runtime",
+        "react/jsx-dev-runtime": "https://esm.sh/react@19.3.1/jsx-dev-runtime",
+        "react-dom": "https://esm.sh/react-dom@19.3.1?external=react",
+        "react-dom/client": "https://esm.sh/react-dom@19.3.1/client?external=react",
+        "@assistant-ui/react": "https://esm.sh/@assistant-ui/react@0.15.38?bundle&external=react,react-dom",
+        "@assistant-ui/react-markdown": "https://esm.sh/@assistant-ui/react-markdown@0.14.26?bundle&external=react,react-dom,@assistant-ui/react",
+        "remark-gfm": "https://esm.sh/remark-gfm@4.0.1?bundle",
+        "assistant-stream": "https://esm.sh/assistant-stream@0.3.59?bundle"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      font-family: Inter, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      color: #302526;
+      background: #f9f6f3;
+      font-synthesis: none;
+      --muted: #665b58;
+      --line: #e6dcd7;
+      --accent: #85473e;
+      --surface: #fffdfb;
+      --tint: #f1e7e2;
+      --focus: #a06054;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    .loading { margin: 20vh 24px 0; color: var(--muted); text-align: center; }
+    button, textarea { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+    button[hidden], [hidden] { display: none !important; }
+    .app { display: grid; grid-template-columns: 236px minmax(0, 1fr); height: 100vh; height: 100dvh; }
+    .sidebar { display: flex; flex-direction: column; min-height: 0; padding: 26px 17px 17px; background: #eee9e5; border-right: 1px solid var(--line); }
+    .brand { display: flex; align-items: center; gap: 10px; margin: 0 7px 28px; font: 600 23px/1.25 "Songti SC", SimSun, serif; letter-spacing: .11em; }
+    .chat-mark { position: relative; display: inline-block; flex: none; width: 30px; aspect-ratio: 1; border-radius: 35%; background: #edd9d1; color: var(--accent); }
+    .chat-mark::before, .chat-mark::after { content: ""; position: absolute; top: 27%; width: 16%; height: 44%; border-radius: 1px 1px 65% 65%; background: currentColor; transform: rotate(24deg); }
+    .chat-mark::before { left: 30%; }
+    .chat-mark::after { left: 54%; }
+    .new-chat { display: flex; align-items: center; gap: 9px; min-height: 41px; padding: 8px 11px; border: 1px solid #dcd0ca; border-radius: 8px; background: #fbf7f4; color: #493632; font-size: 14px; font-weight: 600; text-align: left; }
+    .new-chat:hover { background: var(--surface); }
+    .new-chat span { font-size: 19px; line-height: 1; font-weight: 400; }
+    .sidebar h2 { margin: 29px 7px 9px; color: var(--muted); font-size: 12px; font-weight: 600; }
+    .threads { display: grid; align-content: start; gap: 3px; min-height: 0; overflow: auto; }
+    .thread { width: 100%; padding: 9px 10px; overflow: hidden; border: 0; border-radius: 8px; background: transparent; color: #513e3b; font-size: 13px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+    .thread:hover, .threads [data-active="true"] .thread { background: #e7dbd5; color: #43302c; }
+    .new-chat { width: 100%; }
+    .sidebar-footer { margin-top: auto; padding: 14px 7px 2px; border-top: 1px solid #dcd1ca; color: var(--muted); font-size: 12px; }
+    .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .topbar { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 30px; border-bottom: 1px solid var(--line); }
+    .topbar h1 { overflow: hidden; margin: 0; color: var(--muted); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .menu, .scrim { display: none; }
+    .stage { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+    .welcome { display: grid; justify-items: center; gap: 16px; width: min(100% - 48px, 716px); margin: 0 auto 27px; text-align: center; }
+    .hero-mark { width: 52px; border-radius: 38%; }
+    .welcome h2 { margin: 0; font-family: "Noto Serif SC", "Songti SC", SimSun, serif; font-size: clamp(28px, 4.5vw, 43px); font-weight: 600; letter-spacing: .025em; line-height: 1.25; }
+    .messages { display: flex; flex: 1; flex-direction: column; align-items: center; overflow: auto; padding: 31px 24px 12px; overscroll-behavior: contain; }
+    .message { width: min(100%, 716px); margin: 0 0 28px; line-height: 1.75; }
+    .message.user { display: flex; justify-content: flex-end; }
+    .user .message-content { max-width: 85%; padding: 10px 16px; border-radius: 15px 15px 5px 15px; background: var(--tint); }
+    .message p, .message-content { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; font-size: 15px; }
+    .message-content.markdown { white-space: normal; overflow-x: auto; }
+    .markdown > :first-child { margin-top: 0; }
+    .markdown > :last-child { margin-bottom: 0; }
+    .message .markdown p { margin: .65em 0; white-space: normal; }
+    .markdown :is(h1, h2, h3, h4, h5, h6) { margin: 1em 0 .35em; line-height: 1.35; }
+    .markdown h1 { font-size: 1.6em; }
+    .markdown h2 { font-size: 1.35em; }
+    .markdown h3 { font-size: 1.16em; }
+    .markdown :is(ul, ol) { padding-left: 1.7em; }
+    .markdown blockquote { margin: .7em 0; padding: .05em 1em; border-left: 3px solid #c39a8e; color: var(--muted); }
+    .markdown a { color: var(--accent); text-underline-offset: 2px; }
+    .markdown :is(pre, :not(pre) > code) { border-radius: 6px; background: var(--tint); }
+    .markdown :not(pre) > code { padding: 2px 4px; }
+    .markdown pre { overflow: auto; padding: 12px 14px; white-space: pre; overflow-wrap: normal; }
+    .markdown table { margin: .75em 0; border-collapse: collapse; }
+    .markdown :is(th, td) { padding: 6px 12px; border: 1px solid var(--line); }
+    .markdown th { background: var(--tint); }
+    .markdown hr { border: 0; border-top: 1px solid var(--line); }
+    .message-label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--accent); font-size: 13px; font-weight: 650; }
+    .reply-mark { width: 22px; border-radius: 6px; }
+    .activity { margin: 8px 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+    .activity summary { padding: 8px 12px; border-radius: 9px; color: var(--accent); font-size: 13px; cursor: pointer; }
+    .activity summary:hover { background: var(--tint); }
+    .activity summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .activity-status { margin-left: 8px; color: var(--muted); font-size: 11px; }
+    .activity-body { padding: 0 12px 10px; }
+    .activity-body p { color: var(--muted); font-size: 13px; }
+    .message .activity-body .reasoning-text { white-space: pre-wrap; }
+    .activity pre { margin: 3px 0 8px; padding: 8px 10px; overflow: auto; border-radius: 7px; background: var(--tint); color: #513e3b; font-size: 12px; }
+    .message .phase { margin: 6px 0; color: var(--muted); font-size: 13px; }
+    .reply-error { color: #8b3945; }
+    .compose { width: min(100% - 48px, 716px); flex: none; margin: 0 auto 22px; }
+    .stage[data-empty="true"] { justify-content: center; padding-bottom: 7vh; }
+    .stage[data-empty="true"] .compose { margin-bottom: 0; }
+    .composer { padding: 17px 12px 10px 18px; border: 1px solid #ded2cc; border-radius: 17px; background: var(--surface); box-shadow: 0 9px 24px #4c302410, 0 2px 5px #4c302408; }
+    .composer:focus-within { border-color: var(--focus); }
+    textarea { display: block; resize: none; width: 100%; min-height: 64px; max-height: 180px; padding: 3px 0; border: 0; outline: none; background: transparent; color: inherit; font-size: 15px; line-height: 1.6; }
+    textarea:focus-visible { outline: none; }
+    textarea::placeholder { color: #736661; }
+    .composer-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .model { color: var(--muted); font-size: 12px; }
+    .model a { color: var(--accent); }
+    .send { display: grid; place-items: center; flex: none; width: 37px; height: 37px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: 24px/1 sans-serif; }
+    .send:hover { background: #6d3a33; }
+    .send:disabled { cursor: default; background: #eadbd5; color: #775a53; }
+    @media (max-width: 680px) {
+      .app { grid-template-columns: minmax(0, 1fr); }
+      .sidebar { display: none; position: fixed; z-index: 2; inset: 0 auto 0 0; width: min(82vw, 270px); }
+      .app[data-menu-open="true"] .sidebar { display: flex; }
+      .app[data-menu-open="true"] .scrim { display: block; position: fixed; z-index: 1; inset: 0; width: 100%; border: 0; background: #30232056; }
+      .menu { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--accent); font-size: 16px; }
+      .topbar { min-height: 56px; padding: 0 14px; }
+      .messages { padding-inline: 16px; }
+      .compose { width: calc(100% - 28px); margin-bottom: 14px; }
+      .stage[data-empty="true"] { padding-bottom: 4vh; }
+      .welcome { gap: 11px; width: calc(100% - 28px); margin-bottom: 19px; }
+      .hero-mark { width: 42px; border-radius: 12px; }
+    }
+    @media (max-height: 440px) {
+      .stage[data-empty="true"] { justify-content: flex-start; overflow: auto; padding: 16px 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"><p class="loading" role="status">正在加载聊天组件…</p></div>
+  <script type="module" onerror="document.querySelector('.loading').textContent = '聊天组件加载失败，请检查浏览器能否访问 esm.sh。'">
+    import { createElement as h, useEffect, useState } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import {
+      AssistantRuntimeProvider, ComposerPrimitive, MessagePrimitive, MessagePartPrimitive,
+      ThreadPrimitive, ThreadListPrimitive, ThreadListItemPrimitive,
+      InMemoryThreadListAdapter, useAuiState, useLocalRuntime, useRemoteThreadListRuntime,
+    } from '@assistant-ui/react';
+    import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
+    import remarkGfm from 'remark-gfm';
+    import { createAssistantStream } from 'assistant-stream';
+
+    function messageText(message) {
+      return message?.content.filter(({ type }) => type === 'text').map(({ text }) => text).join('\n\n').trim() || '';
+    }
+
+    class ChatThreadListAdapter extends InMemoryThreadListAdapter {
+      async generateTitle(threadId, messages) {
+        const firstQuestion = messageText(messages.find(({ role }) => role === 'user'));
+        const firstReply = messageText(messages.find(({ role, status }) => role === 'assistant' && status?.type === 'complete'));
+        if (!firstQuestion || !firstReply) return super.generateTitle();
+
+        return createAssistantStream(async (controller) => {
+          let title = Array.from(firstQuestion.replace(/\s+/g, ' ')).slice(0, 24).join('');
+          try {
+            const response = await fetch('/api/title', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                first_question: Array.from(firstQuestion).slice(0, 4000).join(''),
+                first_reply: Array.from(firstReply).slice(0, 4000).join(''),
+              }),
+            });
+            if (response.ok) title = (await response.json()).title?.trim() || title;
+          } catch {
+            // Use the first question if the title request fails.
+          }
+          await this.rename(threadId, title);
+          controller.appendText(title);
+        });
+      }
+    }
+
+    const threadListAdapter = new ChatThreadListAdapter();
+
+    const backend = {
+      async *run({ messages, abortSignal }) {
+        const history = messages
+          .filter(({ role }) => role === 'user' || role === 'assistant')
+          .map(({ role, content }) => ({
+            role,
+            content: content.filter(({ type }) => type === 'text').map(({ text }) => text).join('\n\n'),
+            reasoning_content: content.filter(({ type }) => type === 'reasoning').map(({ text }) => text).join(''),
+          }))
+          .filter(({ content }) => content.trim());
+
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          signal: abortSignal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: history }),
+        });
+        if (!response.ok || !response.body) throw new Error(`对话请求失败（HTTP ${response.status}）。`);
+
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        const content = [];
+        let buffer = '';
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += value;
+            const lines = buffer.split('\n');
+            buffer = lines.pop();
+            for (const line of lines) {
+              const event = JSON.parse(line);
+              if (event.type === 'error') throw new Error(event.text);
+              if (event.type === 'done') {
+                yield { content: [...content], status: { type: 'complete', reason: 'stop' } };
+                return;
+              }
+              if (event.type === 'text' || event.type === 'reasoning') {
+                const previous = content.at(-1);
+                if (previous?.type === event.type) content[content.length - 1] = { type: event.type, text: previous.text + event.text };
+                else content.push({ type: event.type, text: event.text });
+              }
+              if (event.type === 'tool') {
+                content.push({ type: 'tool-call', toolCallId: event.id, toolName: event.name, args: event.args, argsText: JSON.stringify(event.args) });
+              }
+              if (event.type === 'tool_result') {
+                const index = content.findIndex(({ toolCallId }) => toolCallId === event.id);
+                if (index !== -1) content[index] = { ...content[index], result: event.text, isError: event.status === 'error' };
+              }
+              yield { content: [...content] };
+            }
+          }
+          throw new Error('对话流提前中断。');
+        } finally {
+          reader.releaseLock();
+        }
+      },
+    };
+
+    function ToolCard({ toolName, args, result, isError, status }) {
+      const label = result === undefined
+        ? (status?.type === 'incomplete' ? '已中断' : '运行中')
+        : (isError ? '失败' : '已返回');
+      return h('details', { className: 'activity' },
+        h('summary', null, `工具调用 · ${toolName}`, h('span', { className: 'activity-status' }, label)),
+        h('div', { className: 'activity-body' },
+          h('pre', null, JSON.stringify(args, null, 2)),
+          result !== undefined && h('pre', null, String(result))));
+    }
+
+    function Markdown() {
+      return h(MarkdownTextPrimitive, {
+        className: 'message-content markdown',
+        remarkPlugins: [remarkGfm],
+        components: { img: ({ alt }) => alt || null },
+      });
+    }
+
+    function Reasoning({ text }) {
+      return h('details', { className: 'activity' },
+        h('summary', null, '思考过程'),
+        h('div', { className: 'activity-body' }, h('p', { className: 'reasoning-text' }, text)));
+    }
+
+    const assistantParts = { Text: Markdown, Reasoning, tools: { Fallback: ToolCard } };
+
+    function AssistantMessage() {
+      const status = useAuiState((state) => state.message.status);
+      return h(MessagePrimitive.Root, { className: 'message assistant' },
+        h('div', { className: 'message-label' },
+          h('span', { className: 'chat-mark reply-mark', 'aria-hidden': true }), '长谈'),
+        h(MessagePrimitive.Parts, { components: assistantParts }),
+        status?.type === 'running' && h('p', { className: 'phase', role: 'status' }, '正在回复…'),
+        status?.reason === 'error' && h('p', { className: 'reply-error', role: 'alert' }, String(status.error ?? '对话请求失败。')));
+    }
+
+    function UserMessage() {
+      return h(MessagePrimitive.Root, { className: 'message user', 'aria-label': '你的消息' },
+        h('div', { className: 'message-content' },
+          h(MessagePrimitive.Parts, null, ({ part }) => part.type === 'text' ? h(MessagePartPrimitive.Text) : null)));
+    }
+
+    function Conversations({ close, connection }) {
+      return h('aside', { id: 'sidebar', className: 'sidebar', 'aria-label': '对话列表' },
+        h('div', { className: 'brand' }, h('span', { className: 'chat-mark', 'aria-hidden': true }), '长谈'),
+        h(ThreadListPrimitive.Root, { className: 'thread-list' },
+          h(ThreadListPrimitive.New, { className: 'new-chat', onClick: close }, h('span', { 'aria-hidden': true }, '+'), '新建对话'),
+          h('h2', { id: 'threads-heading' }, '最近对话'),
+          h('nav', { className: 'threads', 'aria-labelledby': 'threads-heading' },
+            h(ThreadListPrimitive.Items, null, () => h(ThreadListItemPrimitive.Root, null,
+              h(ThreadListItemPrimitive.Trigger, { className: 'thread', onClick: close },
+                h(ThreadListItemPrimitive.Title, { fallback: '新对话' })))))),
+        h('div', { className: 'sidebar-footer' }, connection.model ? '已连接本地后端' : connection.status));
+    }
+
+    function Chat() {
+      const [menuOpen, setMenuOpen] = useState(false);
+      const [connection, setConnection] = useState({ status: '正在连接本地后端…' });
+      const empty = useAuiState((state) => state.thread.messages.length === 0);
+      const running = useAuiState((state) => state.thread.isRunning);
+      const title = useAuiState((state) => state.threadListItem.title) || '新对话';
+
+      useEffect(() => {
+        if (location.protocol === 'file:') {
+          setConnection({ status: '聊天需要通过 FastAPI 打开。', failed: true });
+          return;
+        }
+        fetch('/api/config', { cache: 'no-store' }).then(async (response) => {
+          if (!response.ok) throw new Error(`/api/config 返回 HTTP ${response.status}`);
+          const { model } = await response.json();
+          if (typeof model !== 'string' || !model) throw new Error('模型配置缺少名称');
+          setConnection({ model });
+        }).catch((error) => setConnection({ status: `无法连接后端（${error.message}）。`, failed: true }));
+      }, []);
+
+      return h('div', { className: 'app', 'data-menu-open': menuOpen, onKeyDown: (event) => {
+        if (event.key === 'Escape') setMenuOpen(false);
+      } },
+        h('button', { className: 'scrim', type: 'button', 'aria-label': '关闭对话列表', onClick: () => setMenuOpen(false) }),
+        h(Conversations, { close: () => setMenuOpen(false), connection }),
+        h('main', { className: 'main' },
+          h('header', { className: 'topbar' },
+            h('button', { className: 'menu', type: 'button', 'aria-label': '打开对话列表', 'aria-controls': 'sidebar', 'aria-expanded': menuOpen, onClick: () => setMenuOpen(true) }, '☰'),
+            h('h1', null, title)),
+          h(ThreadPrimitive.Root, { className: 'stage', 'data-empty': empty },
+            empty && h('section', { className: 'welcome', 'aria-labelledby': 'welcome-title' },
+              h('span', { className: 'chat-mark hero-mark', 'aria-hidden': true }),
+              h('h2', { id: 'welcome-title' }, '今天想聊点什么？')),
+            !empty && h(ThreadPrimitive.Viewport, { className: 'messages', role: 'log', 'aria-label': '聊天消息' },
+              h(ThreadPrimitive.Messages, null, ({ message }) => h(message.role === 'user' ? UserMessage : AssistantMessage))),
+            h('div', { className: 'compose' },
+              h(ComposerPrimitive.Root, { className: 'composer', 'aria-label': '发送消息' },
+                h(ComposerPrimitive.Input, { 'aria-label': '消息', placeholder: '输入一条消息…', rows: 2, maxLength: 32000, disabled: !connection.model }),
+                h('div', { className: 'composer-bar' },
+                  h('span', { className: 'model', role: 'status' }, connection.model || connection.status,
+                    connection.failed && h('a', { href: 'http://127.0.0.1:8000/', target: '_blank', rel: 'noopener' }, ' 在新标签页打开聊天')),
+                  running
+                    ? h(ComposerPrimitive.Cancel, { className: 'send', 'aria-label': '停止回复', title: '停止回复' }, '▪')
+                    : h(ComposerPrimitive.Send, { className: 'send', 'aria-label': '发送消息', title: '发送消息', disabled: !connection.model }, '↑')))))));
+    }
+
+    function App() {
+      const runtime = useRemoteThreadListRuntime({
+        adapter: threadListAdapter,
+        runtimeHook: () => useLocalRuntime(backend),
+      });
+      return h(AssistantRuntimeProvider, { runtime }, h(Chat));
+    }
+
+    createRoot(document.getElementById('root')).render(h(App));
+
+  </script>
+  
+</body>
+</html>
