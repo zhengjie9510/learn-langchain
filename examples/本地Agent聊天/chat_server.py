@@ -1,6 +1,8 @@
 import os
 import json
 import logging
+import platform
+from pathlib import Path
 from typing import Literal
 from pydantic import BaseModel, Field
 
@@ -12,14 +14,28 @@ from fastapi import FastAPI, HTTPException, Request
 from langchain_core.messages import AIMessage, ToolMessage
 from fastapi.responses import FileResponse, StreamingResponse
 from deepagents.backends.local_shell import LocalShellBackend
-from deepagents.middleware.filesystem import FilesystemMiddleware
+from deepagents.middleware import FilesystemMiddleware, SkillsMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 logger = logging.getLogger(__name__)
-SYSTEM_PROMPT = (
-    "你是本地项目助手。用用户的语言回答。只在任务确实需要时使用工具。"
-    "默认处理当前项目内的文件，不读取、修改或透露凭据、.env 或其他敏感数据。"
-)
+APP_DIR = Path(__file__).resolve().parent
+HOST_SYSTEM = platform.system() or os.name
+COMMAND_SHELL = "cmd.exe" if os.name == "nt" else "/bin/sh"
+SYSTEM_PROMPT = f"""\
+# 角色
+
+你是本地项目助手，回答用户问题。
+
+## 工具与文件
+
+- 只在任务确实需要时使用工具。
+- 默认处理当前项目内的文件。禁止读取、修改或透露凭据、`.env` 或其他敏感数据。
+
+## 运行环境
+
+- 操作系统为 {HOST_SYSTEM}。
+- `execute` 默认使用 {COMMAND_SHELL}。调用时使用对应的命令语法。
+"""
 
 
 class ChatOpenAIWithReasoning(ChatOpenAI):
@@ -83,16 +99,30 @@ shell_environment = {
     for name in ("SystemRoot", "ComSpec", "PATH", "PATHEXT")
     if name in os.environ
 }
-shell_backend = LocalShellBackend(timeout=20, max_output_bytes=12000, env=shell_environment)
+shell_backend = LocalShellBackend(
+    root_dir=APP_DIR,
+    virtual_mode=False,
+    timeout=20,
+    max_output_bytes=12000,
+    env=shell_environment,
+)
+skill_source = (APP_DIR / "skills").as_posix()
+if os.name == "nt":
+    # The built-in file tools accept extended paths but reject leading drive letters.
+    skill_source = "//?/" + skill_source
+
 chat_agent = create_agent(
     chat_model,
     system_prompt=SYSTEM_PROMPT,
-    middleware=[FilesystemMiddleware(
-        backend=shell_backend,
-        tools=["ls", "glob", "grep", "read_file", "write_file", "edit_file", "execute"],
-        tool_token_limit_before_evict=None,
-        human_message_token_limit_before_evict=None,
-    )],
+    middleware=[
+        SkillsMiddleware(backend=shell_backend, sources=[skill_source]),
+        FilesystemMiddleware(
+            backend=shell_backend,
+            tools=["ls", "glob", "grep", "read_file", "write_file", "edit_file", "execute"],
+            tool_token_limit_before_evict=None,
+            human_message_token_limit_before_evict=None,
+        ),
+    ],
 )
 
 app = FastAPI()
@@ -101,7 +131,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost
 
 @app.get("/")
 async def serve_chat_page():
-    return FileResponse("chat.html", media_type="text/html")
+    return FileResponse(APP_DIR / "chat.html", media_type="text/html")
 
 
 @app.get("/api/config")
