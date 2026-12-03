@@ -98,15 +98,15 @@
     .markdown hr { border: 0; border-top: 1px solid var(--line); }
     .message-label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--accent); font-size: 13px; font-weight: 650; }
     .reply-mark { width: 22px; border-radius: 6px; }
-    .activity { margin: 8px 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-    .activity summary { padding: 8px 12px; border-radius: 9px; color: var(--accent); font-size: 13px; cursor: pointer; }
+    .activity { margin: 4px 0 12px; }
+    .activity summary { width: fit-content; padding: 3px 6px; border-radius: 6px; color: var(--muted); font-size: 13px; cursor: pointer; }
     .activity summary:hover { background: var(--tint); }
     .activity summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     .activity-status { margin-left: 8px; color: var(--muted); font-size: 11px; }
-    .activity-body { padding: 0 12px 10px; }
-    .activity-body p { color: var(--muted); font-size: 13px; }
-    .message .activity-body .reasoning-text { white-space: pre-wrap; }
-    .activity pre { margin: 3px 0 8px; padding: 8px 10px; overflow: auto; border-radius: 7px; background: var(--tint); color: #513e3b; font-size: 12px; }
+    .activity-body { margin: 4px 0 0 6px; padding: 0 0 0 16px; border-left: 1px solid var(--line); font-size: 13px; }
+    .activity-step { margin: 0 0 10px; }
+    .activity pre { max-height: 220px; margin: 3px 0 6px; padding: 8px 10px; overflow: auto; border-radius: 7px; background: var(--tint); color: #513e3b; font-size: 12px; }
+    .activity .reasoning-text { margin-top: 3px; color: var(--muted); font-size: 13px; }
     .message .phase { margin: 6px 0; color: var(--muted); font-size: 13px; }
     .reply-error { color: #8b3945; }
     .compose { width: min(100% - 48px, 716px); flex: none; margin: 0 auto 22px; }
@@ -246,15 +246,69 @@
       },
     };
 
-    function ToolCard({ toolName, args, result, isError, status }) {
+    const toolActions = {
+      ls: '查看目录',
+      glob: '查找文件',
+      grep: '搜索文件内容',
+      read_file: '读取文件',
+      write_file: '写入文件',
+      edit_file: '编辑文件',
+      execute: '执行命令',
+    };
+
+    function toolSummary({ toolName, args, result, isError }) {
+      const action = toolActions[toolName] ?? '调用工具';
+      const target = args?.command ?? args?.file_path ?? args?.path ?? args?.pattern;
+      const firstLine = typeof target === 'string' ? target.trim().split(/\r?\n/, 1)[0] : '';
+      const preview = firstLine.length > 72 ? firstLine.slice(0, 71) + '…' : firstLine;
+      const suffix = preview ? ` · ${preview}` : '';
+      if (result === undefined) return `${action}未完成${suffix}`;
+      return isError ? `${action}失败${suffix}` : `已${action}${suffix}`;
+    }
+
+    function ActivityText({ label, text, reasoning = false }) {
+      const body = reasoning
+        ? h('p', { className: 'reasoning-text' }, text)
+        : h('pre', null, text);
+      return text.length > 360 || text.split('\n').length > 6
+        ? h('details', null, h('summary', null, `查看${label}`), body)
+        : body;
+    }
+
+    function ToolStep({ call, running }) {
+      const { toolName, args, result, isError } = call;
       const label = result === undefined
-        ? (status?.type === 'incomplete' ? '已中断' : '运行中')
+        ? (running ? '运行中' : '未返回')
         : (isError ? '失败' : '已返回');
+      const { command, ...otherArgs } = args ?? {};
+      return h('li', { className: 'activity-step' },
+        h('code', null, toolName), h('span', { className: 'activity-status' }, label),
+        typeof command === 'string' && h(ActivityText, { label: '命令', text: command }),
+        Object.keys(otherArgs).length > 0 && h(ActivityText, { label: '参数', text: JSON.stringify(otherArgs, null, 2) }),
+        result !== undefined && h(ActivityText, { label: '输出', text: typeof result === 'string' ? result : JSON.stringify(result, null, 2) }));
+    }
+
+    function ReplyActivity({ content, status }) {
+      const steps = content.filter(({ type, text }) => type === 'tool-call' || (type === 'reasoning' && text.trim()));
+      const calls = content.filter(({ type }) => type === 'tool-call');
+      const running = status?.type === 'running';
+      const pending = calls.findLast(({ result }) => result === undefined);
+      const progress = pending ? `正在${toolActions[pending.toolName] ?? '使用工具'}…` : '正在回复…';
+      if (!steps.length) {
+        return running && !content.some(({ type }) => type === 'text')
+          ? h('p', { className: 'phase', role: 'status' }, progress)
+          : null;
+      }
+      const completedLabel = calls.length ? toolSummary(calls.at(-1)) : '查看思考过程';
       return h('details', { className: 'activity' },
-        h('summary', null, `工具调用 · ${toolName}`, h('span', { className: 'activity-status' }, label)),
-        h('div', { className: 'activity-body' },
-          h('pre', null, JSON.stringify(args, null, 2)),
-          result !== undefined && h('pre', null, String(result))));
+        h('summary', null,
+          h('span', { 'aria-live': 'polite' }, running ? progress : completedLabel),
+          calls.length > 0 && h('span', { className: 'activity-status' }, `${calls.length} 次工具调用`)),
+        h('ol', { className: 'activity-body' },
+          steps.map((step, index) => step.type === 'tool-call'
+            ? h(ToolStep, { key: step.toolCallId, call: step, running })
+            : h('li', { key: `reasoning-${index}`, className: 'activity-step' },
+              h('span', null, '思考'), h(ActivityText, { label: '思考', text: step.text, reasoning: true })))));
     }
 
     function Markdown() {
@@ -265,21 +319,13 @@
       });
     }
 
-    function Reasoning({ text }) {
-      return h('details', { className: 'activity' },
-        h('summary', null, '思考过程'),
-        h('div', { className: 'activity-body' }, h('p', { className: 'reasoning-text' }, text)));
-    }
-
-    const assistantParts = { Text: Markdown, Reasoning, tools: { Fallback: ToolCard } };
-
     function AssistantMessage() {
-      const status = useAuiState((state) => state.message.status);
+      const { content, status } = useAuiState((state) => state.message);
       return h(MessagePrimitive.Root, { className: 'message assistant' },
         h('div', { className: 'message-label' },
           h('span', { className: 'robot-avatar reply-mark', 'aria-hidden': true }), '智能助手'),
-        h(MessagePrimitive.Parts, { components: assistantParts }),
-        status?.type === 'running' && h('p', { className: 'phase', role: 'status' }, '正在回复…'),
+        h(ReplyActivity, { content, status }),
+        h(MessagePrimitive.Parts, null, ({ part }) => part.type === 'text' ? h(Markdown) : null),
         status?.reason === 'error' && h('p', { className: 'reply-error', role: 'alert' }, String(status.error ?? '对话请求失败。')));
     }
 
